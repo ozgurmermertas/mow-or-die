@@ -53,4 +53,4 @@ Opening `index.html` directly may also work, but a local server is safer.
 
 Work in progress. There's a **creative mode** in settings (everything free) for development.
 
-Made by Özgür Mermertaş. Inspired by *Moon Sweepers*.
+Made by Özgür Mermertaş.
