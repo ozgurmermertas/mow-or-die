@@ -609,7 +609,7 @@ void main(){vec3 d=normalize(uF+uR*vP.x*uTan.x+uU*vP.y*uTan.y);float y=max(d.y,0
   if(NIGHT>.02&&d.y>-.02){float hz=smoothstep(0.,.22,d.y);
     /* yıldızlar: iki boyda, titreşen */
     vec3 g=d*150.,ci=floor(g),fr=fract(g)-.5;float hh=h3(ci);vec3 of=vec3(h3(ci+3.),h3(ci+5.),h3(ci+9.))-.5;float tw=.65+.35*sin(t*(1.5+3.*hh)+hh*60.);
-    vec3 stc=mix(vec3(1.,.82,.66),vec3(.72,.84,1.),h3(ci+1.));c+=stc*step(.955,hh)*smoothstep(.16,.0,length(fr-of*.6))*tw*(.35+2.4*pow(h3(ci+2.),7.))*hz*NIGHT;
+    vec3 stc=mix(vec3(1.,.82,.66),vec3(.72,.84,1.),h3(ci+1.));c+=stc*step(.935,hh)*smoothstep(.20,.0,length(fr-of*.6))*tw*(.75+3.4*pow(h3(ci+2.),6.))*hz*NIGHT;
     vec3 mw=normalize(vec3(.35,.45,.82));float b=exp(-pow(dot(d,mw)*3.4,2.));vec2 q=d.xz/(d.y+.6);float n=texture(uNoise,q*.55).r*.6+texture(uNoise,q*1.7).g*.4;c+=vec3(.105,.12,.20)*b*smoothstep(.36,.72,n)*hz*NIGHT*.85;
     /* ay: kraterli daire, hafif hale */
     float md=dot(d,uMoonD);if(md>.98){vec3 mx=normalize(cross(vec3(0.,1.,0.),uMoonD)),my=cross(uMoonD,mx);vec2 m=vec2(dot(d,mx),dot(d,my))/.052;float r=length(m);float e=smoothstep(1.,.955,r);
@@ -1685,7 +1685,7 @@ void main(){float d=ld(vU);if(d>90.){o=vec4(1.);return;}vec3 P=vp(vU,d);vec2 px=
   if(abs(dx2.z)<abs(dx.z))dx=dx2;if(abs(dy2.z)<abs(dy.z))dy=dy2;vec3 N=normalize(cross(dy,dx));if(N.z>0.)N=-N;
   float an=fract(52.98*fract(dot(gl_FragCoord.xy,vec2(.0671,.00583))))*6.283,R=.55,s=0.;vec2 sc=R/(uPr.xy*2.*d);sc=min(sc,vec2(.12));
   for(int i=0;i<10;i++){float r=sqrt((float(i)+.5)/10.),a=an+float(i)*2.4;vec2 u=vU+vec2(cos(a),sin(a))*r*sc;vec3 v=vp(u,ld(u))-P;float l2=dot(v,v);s+=max(dot(v,N)-.03-.004*d,0.)/(l2+.06)*smoothstep(R*R*2.4,0.,l2);}
-  o=vec4(clamp(1.-s*.20,.35,1.));}`);
+  o=vec4(clamp(1.-s*.15,.45,1.));}`);
 const pBri=prog(`#version 300 es
 layout(location=0)in vec2 aP;out vec2 vU;void main(){vU=aP*.5+.5;gl_Position=vec4(aP,0.,1.);}`,`#version 300 es
 precision highp float;in vec2 vU;uniform sampler2D uT;uniform vec3 uD;out vec4 o;void main(){vec3 s=vec3(0.);if(uD.z>.5){vec2 p=.5/vec2(textureSize(uT,0));for(int i=0;i<4;i++){vec3 c=textureLod(uT,vU+vec2(i%2,i/2)*p*2.-p,0.).rgb;float m=max(c.r,max(c.g,c.b));s+=c*smoothstep(.90,1.,m);}o=vec4(s*.25,1.);return;}
@@ -1706,7 +1706,9 @@ function postEnd(p,proj){const full=(P,f,w,h)=>{gl.bindFramebuffer(gl.FRAMEBUFFE
 const DRAWN={tree:0,tri:0};
 function draw(time){resize();const asp=cv.width/cv.height,fov=st.fov,holdW=st.hold==1&&st.weapon>=0,tool=TOOLS[st.tool],bob=Math.sin(st.walk*2)*.025*st.moving*(!holdW&&st.tool==6?0:1);
   const hx=Math.sin(st.yaw),hz=-Math.cos(st.yaw);
-  const shk=st.shake||0,eye=[st.x-hx*st.cb+(Math.random()-.5)*shk,hgt(st.x,st.z)+st.jy+1.62+st.cu+bob+(Math.random()-.5)*shk,st.z-hz*st.cb+(Math.random()-.5)*shk];eye[1]=Math.max(eye[1],hgt(eye[0],eye[2])+.6);
+  /* itmeli makinede aşağı bakınca kamera omuz hizasına kayar: kolun kesik ucu görünmez */
+  const cbk=!holdW&&(st.tool==4||st.tool==5)?st.cb+(-.16-st.cb)*Math.max(0,Math.min(1,(-.42-st.pitch)/.4)):st.cb;
+  const shk=st.shake||0,eye=[st.x-hx*cbk+(Math.random()-.5)*shk,hgt(st.x,st.z)+st.jy+1.62+st.cu+bob+(Math.random()-.5)*shk,st.z-hz*cbk+(Math.random()-.5)*shk];eye[1]=Math.max(eye[1],hgt(eye[0],eye[2])+.6);
   const cp=Math.cos(st.pitch),f=[hx*cp,Math.sin(st.pitch),hz*cp];st.eye=eye;st.dir=f;
   const view=lookAt(eye,[eye[0]+f[0],eye[1]+f[1],eye[2]+f[2]],[0,1,0]),proj=persp(fov,asp,.08,1100),vp=mul(proj,view);
   flushTex();flushField(lastDt);env();lights(time,eye);if(!impReady)makeImp();mFP=0;
@@ -1770,7 +1772,7 @@ const HG=mul(mul(T(.006,-.034,.018),RX(.10)),S(.90,.90,.90)),HT=mul(T(.004,.012,
 function viewModel(time,eye,view,asp,holdW,tool){if(st.mode=="start"||!ARRS)return;const aim=st.aiming&&st.mode=="play";if(!aim&&!holdW&&tool.type!="hand")return;
   gl.clear(gl.DEPTH_BUFFER_BIT);setVP(mul(persp(.95,asp,.02,10),view));mFP=1;const IV=new Float32Array([view[0],view[4],view[8],0,view[1],view[5],view[9],0,view[2],view[6],view[10],0,eye[0],eye[1],eye[2],1]);
   const O=(m,M)=>{useObj();drawMesh(m,mul(IV,M))},D=(n,M)=>dM(n,mul(IV,M));
-  if(aim){const B=mul(mul(mul(T(.22,-.24+Math.sin(time*3)*.004,-.55),RY(.3)),RX(-.2)),S(.6,.6,.6));O(AM[st.aiming],mul(B,T(0,-.02,0)));D("hand_gun",mul(B,mul(T(.02,.055,.02),mul(RX(.15),S(1.12,1.12,1.12)))))}
+  if(aim){const B=mul(mul(mul(T(.22,-.24+Math.sin(time*3)*.004,-.55),RY(.3)),RX(-.2)),S(.6,.6,.6));O(AM[st.aiming],mul(B,T(0,-.02,0)));D("hand_gun",mul(B,mul(T(.024,.018,.03),mul(RX(.15),S(1.12,1.12,1.12)))))}
   else{const a=st.anim,sway=Math.sin(st.walk)*.012*st.moving,bobv=Math.abs(Math.cos(st.walk))*.01*st.moving;
     if(holdW){const w=WEAPONS[st.weapon],am=AM[w.id];
       if(w.type=="gun"&&!(w.scope&&st.ads>.6)){const k=a*a,ad=st.ads,rl=st.reload>0?Math.sin(Math.PI*(1-st.reload/w.rl)):0,top=am.bb[4];
