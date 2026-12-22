@@ -374,7 +374,7 @@ const SAVE="tmb-save-v3";let gfx0=null;try{const d=JSON.parse(localStorage.getIt
 let SAFE=false;try{SAFE=localStorage.getItem("tmb-safe")=="1"}catch(e){}if(SAFE)gfx0=0;
 const gl=cv.getContext("webgl2",{antialias:!SAFE&&gfx0!==0,alpha:false,powerPreference:"high-performance"});
 function glMsg(){const l=document.getElementById("load")||document.body.appendChild(document.createElement("div"));l.id="load";l.style.display="flex";l.innerHTML="<b>The graphics driver stopped. Press F5, or restart the browser if that doesn't help.<br>Ekran kartı sürücüsü durdu. F5'e bas; düzelmezse tarayıcıyı kapatıp aç.</b>"}
-if(!gl){let n=0;try{n=+(sessionStorage.getItem("tmb-lost")||0)}catch(e){}document.querySelector("#start .sheet").innerHTML="<h2>WebGL2 is not available</h2><p>This game needs an up-to-date browser (Chrome, Edge, Firefox).</p>";if(n)glMsg();throw new Error(n?"the graphics driver stopped. Press F5 or restart the browser / ekran kartı sürücüsü durdu, F5'e bas ya da tarayıcıyı kapatıp aç":"no webgl2")}
+if(!gl){let n=0;try{n=+(sessionStorage.getItem("tmb-lost")||0)}catch(e){}document.querySelector("#start .sheet").innerHTML="<h2>WebGL2 is not available</h2><p>This game needs an up-to-date browser (Chrome, Edge, Firefox).</p>";if(n)glMsg();throw new Error("3D graphics are turned off in this app or browser right now. Close it completely (on Windows also from the icon next to the clock) and open it again.<br><br>Bu uygulamada ya da tarayıcıda 3B çizim şu an kapalı. Tamamen kapatıp yeniden aç (Windows'ta saatin yanındaki simgeden de kapat).")}
 /* ekran kartı sürücüsü çizimi durdurursa: oyunu kaydet, bir alt kaliteye in, yeniden başlat */
 cv.addEventListener("webglcontextlost",e=>{e.preventDefault();window.__pause=true;let n=9;try{if(typeof GQ!="undefined"&&GQ>0)GQ--;save()}catch(x){}try{n=+(sessionStorage.getItem("tmb-lost")||0);sessionStorage.setItem("tmb-lost",n+1);localStorage.setItem("tmb-safe","1")}catch(x){n=9}
   if(n<1)setTimeout(()=>location.reload(),900);else glMsg()});
@@ -1813,7 +1813,7 @@ load();recountCut();applyGfx();$("gfxauto").checked=st.gfxAuto;hudInv();applyCre
 addEventListener("pagehide",save);
 window.G={draw,E3,Q:()=>[GQ,rscale,cv.width,cv.height],setQ:q=>{GQ=q;rscale=1;applyGfx()},gl,GPU,NM,ready:()=>!!ARRS&&impReady&&!!TEX.grass&&!!TEX.fx&&!!TEX.flower&&!!TEX.rockm,L:()=>L_,DRAWN,save,load,dirG,chunkCut,HOUSES,packDirs,props,knock,propImpulse,PROPK,GC,frustum,inFrustum,trails,st,projs,fires,goos,mines,beams,booms,dnums,throwItem,explode,THROWS,cutAt,tryCut,play,openPanel,grid,TOOLS,WEAPONS,toast,hgt,hud,say,resolve,update,zombies,spawnZombie,nightStart,dayStart,fire,damageZombie,TREES,ROCKS};
 $("load").remove();requestAnimationFrame(frame);
-})().catch(e=>{console.error(e);const l=document.getElementById("load");if(l)l.innerHTML="<b>Could not start: "+String(e&&e.message||e)+"</b>"});
+})().catch(e=>{console.error(e);const l=document.getElementById("load");if(l)l.innerHTML="<b style=\"max-width:34em;padding:0 24px;text-align:center;font-size:18px;line-height:1.5\">"+String(e&&e.message||e)+"</b>"});
 </script>
 </body>
 </html>
