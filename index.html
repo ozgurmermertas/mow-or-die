@@ -1819,10 +1819,15 @@ const HTT=[mul(T(.002,.020,.030),S(.68,.68,.68)),mul(T(.0,.020,.030),S(.86,.86,.
 const vm=[[{n:"clipper0"},{n:"clipper1",pv:[0,.018,.04],ax:"x",open:.045}],[{n:"scissors0",pv:[0,.02,-.115],ax:"y",open:.28},{n:"scissors1",pv:[0,.02,-.115],ax:"y",open:-.28}],
   [{n:"shears0",pv:[0,.02,-.34],ax:"y",open:.3},{n:"shears1",pv:[0,.02,-.34],ax:"y",open:-.3}],[{m:AM.sickle,pre:mul(RZ(-.8),S(1.1,1.1,1.1)),pv:[0,.01,.03],ax:"y",open:-.5,sw:1.15}],[],[],[]];
 /* --- takılırsa grafik kendiliğinden düşer --- */
-let aqN=0,aqS=0,aqBad=0;function autoQ(raw){if(!st.gfxAuto||st.mode!="play"||document.hidden||!document.hasFocus()||raw>.3){aqN=aqS=0;return}aqN++;aqS+=raw;if(aqS<3)return;const avg=aqS/aqN;aqN=aqS=0;if(avg<1/43){aqBad=0;return}if(++aqBad<2)return;aqBad=0;
+/* ekran kartının kareye gerçekten harcadığı süre: FPS'i tarayıcı ya da pencere kısıyorsa kaliteyi boşuna düşürme */
+const TQ=gl.getExtension("EXT_disjoint_timer_query_webgl2");let gpuMs=0,tqP=null,tqN=0;
+function timedDraw(t){if(!TQ){draw(t);return}
+  if(tqP&&gl.getQueryParameter(tqP,gl.QUERY_RESULT_AVAILABLE)){const ok=!gl.getParameter(TQ.GPU_DISJOINT_EXT),v=gl.getQueryParameter(tqP,gl.QUERY_RESULT)/1e6;gl.deleteQuery(tqP);tqP=null;if(ok&&v>0)gpuMs=gpuMs?gpuMs*.8+v*.2:v}
+  if(tqP||++tqN%6){draw(t);return}const q=gl.createQuery();gl.beginQuery(TQ.TIME_ELAPSED_EXT,q);draw(t);gl.endQuery(TQ.TIME_ELAPSED_EXT);tqP=q}
+let aqN=0,aqS=0,aqBad=0;function autoQ(raw){if(!st.gfxAuto||st.mode!="play"||document.hidden||!document.hasFocus()||raw>.3){aqN=aqS=0;return}aqN++;aqS+=raw;if(aqS<3)return;const avg=aqS/aqN;aqN=aqS=0;if(avg<1/43||(gpuMs&&gpuMs<15)){aqBad=0;return}if(++aqBad<2)return;aqBad=0;
   if(rscale>.8&&GQ<2)rscale=.8;else if(GQ>0){GQ--;rscale=1;applyGfx();toast(tx("t_gfx"),tx("t_gfx_s",tx(["g_low","g_mid","g_high"][GQ])),"good");st.saveDirty=true}else if(rscale>.65)rscale=.65}
 let last=0,saveT=0;
-let lastDt=.016,fpsN=0,fpsS=0;function frame(ms){if(window.__pause){requestAnimationFrame(frame);return}const t0=ms/1000,raw=t0-last,dt=Math.min(.05,raw||.016);last=t0;lastDt=dt;update(dt);draw(t0);autoQ(raw);fpsN++;fpsS+=raw;if(fpsS>1){$("fpso").textContent=Math.round(fpsN/fpsS)+" FPS";fpsN=fpsS=0}
+let lastDt=.016,fpsN=0,fpsS=0;function frame(ms){if(window.__pause){requestAnimationFrame(frame);return}const t0=ms/1000,raw=t0-last,dt=Math.min(.05,raw||.016);last=t0;lastDt=dt;update(dt);timedDraw(t0);autoQ(raw);fpsN++;fpsS+=raw;if(fpsS>1){$("fpso").textContent=Math.round(fpsN/fpsS)+" FPS"+(gpuMs?" · GPU "+gpuMs.toFixed(0)+" ms":"");fpsN=fpsS=0}
   saveT+=dt;if(saveT>10){saveT=0;if(st.saveDirty)save()}requestAnimationFrame(frame)}
 load();recountCut();applyGfx();$("gfxauto").checked=st.gfxAuto;hudInv();applyCreative();for(const k of SETS)$(k+"o").textContent=$(k).value;st.sens=$("sens").value/100;applyLang();
 addEventListener("pagehide",save);
