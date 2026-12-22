@@ -372,17 +372,19 @@ const SAVE="tmb-save-v3";let gfx0=null;try{const d=JSON.parse(localStorage.getIt
 {const q=new URLSearchParams(location.search).get("q"),i=["low","mid","high"].indexOf(q);if(i>=0)gfx0=i}
 const gl=cv.getContext("webgl2",{antialias:gfx0!==0,alpha:false,powerPreference:"high-performance"});
 if(!gl){document.querySelector("#start .sheet").innerHTML="<h2>WebGL2 is not available</h2><p>This game needs an up-to-date browser (Chrome, Edge, Firefox).</p>";throw new Error("no webgl2")}
+/* bağlam düşerse: kaydet, bir alt kaliteye in ve yeniden başlat */
+cv.addEventListener("webglcontextlost",e=>{e.preventDefault();window.__pause=true;try{if(typeof GQ!="undefined"&&GQ>0)GQ--;save();const k="tmb-lost",n=+(sessionStorage.getItem(k)||0);if(n<2){sessionStorage.setItem(k,n+1);setTimeout(()=>location.reload(),900)}}catch(x){}});
 const GPU=(()=>{const e=gl.getExtension("WEBGL_debug_renderer_info");return String(gl.getParameter(e?e.UNMASKED_RENDERER_WEBGL:gl.RENDERER)||"")})();
 /* Intel, telefon ve yazılım çizicilerde Orta ile başla */
 if(gfx0==null)gfx0=/intel|mali|adreno|powervr|apple gpu|swiftshader|llvmpipe|videocore|microsoft basic/i.test(GPU)||/android|iphone|ipad|mobile/i.test(navigator.userAgent)||!GPU?1:2;
 let GQ=gfx0,Q=QSET[GQ],rscale=1;
 const extAniso=gl.getExtension("EXT_texture_filter_anisotropic");gl.getExtension("EXT_color_buffer_half_float");
-function prog(vs,fs){const p=gl.createProgram();for(const [t,s] of [[gl.VERTEX_SHADER,vs],[gl.FRAGMENT_SHADER,fs]]){const sh=gl.createShader(t);gl.shaderSource(sh,s);gl.compileShader(sh);if(!gl.getShaderParameter(sh,gl.COMPILE_STATUS))console.error("SHADER",gl.getShaderInfoLog(sh),s.split("\n").slice(0,3).join("|"));gl.attachShader(p,sh)}
+function prog(vs,fs){const p=gl.createProgram();for(const [t,s] of [[gl.VERTEX_SHADER,vs],[gl.FRAGMENT_SHADER,fs]]){const sh=gl.createShader(t);gl.shaderSource(sh,t==gl.VERTEX_SHADER?s.replace("#version 300 es","#version 300 es\n#define VSH"):s);gl.compileShader(sh);if(!gl.getShaderParameter(sh,gl.COMPILE_STATUS))console.error("SHADER",gl.getShaderInfoLog(sh),s.split("\n").slice(0,3).join("|"));gl.attachShader(p,sh)}
   gl.linkProgram(p);if(!gl.getProgramParameter(p,gl.LINK_STATUS))console.error("LINK",gl.getProgramInfoLog(p));
   const u={};const n=gl.getProgramParameter(p,gl.ACTIVE_UNIFORMS);for(let i=0;i<n;i++){const inf=gl.getActiveUniform(p,i),nm=inf.name.replace("[0]","");u[nm]=gl.getUniformLocation(p,inf.name)}
   const bi=gl.getUniformBlockIndex(p,"Fr");if(bi!=gl.INVALID_INDEX)gl.uniformBlockBinding(p,bi,0);
   /* sabit doku birimleri */
-  gl.useProgram(p);for(const [k,v] of Object.entries({uT:0,uArr:1,uNrm:2,uGT:3,uTex:4,uGrid:4,uFx:5,uSh0:6,uSh1:7,uField:8,uTer:9,uNoise:10,uImp:11,uSrc:12,uDep:13,uBloom:14}))if(u[k])gl.uniform1i(u[k],v);
+  gl.useProgram(p);for(const [k,v] of Object.entries({uT:0,uArr:1,uNrm:2,uGT:3,uTex:4,uGrid:4,uFx:5,uSh0:6,uSh1:7,uSr0:16,uSr1:17,uField:8,uTer:9,uNoise:10,uImp:11,uSrc:12,uDep:13,uBloom:14}))if(u[k])gl.uniform1i(u[k],v);
   return {p,u}}
 function mesh(arr){const vao=gl.createVertexArray();gl.bindVertexArray(vao);const b=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(arr),gl.STATIC_DRAW);
   for(let i=0;i<3;i++){gl.enableVertexAttribArray(i);gl.vertexAttribPointer(i,3,gl.FLOAT,false,40,i*12)}gl.enableVertexAttribArray(3);gl.vertexAttribPointer(3,1,gl.FLOAT,false,40,36);gl.bindVertexArray(null);return {vao,n:arr.length/10}}
@@ -392,13 +394,27 @@ const UBO=`precision highp float;precision highp int;precision highp sampler2DSh
 layout(std140) uniform Fr{mat4 uVP;mat4 uS0M;mat4 uS1M;vec4 uEye;vec4 uKey;vec4 uKeyC;vec4 uZen;vec4 uHor;vec4 uGnd;vec4 uFog;vec4 uShP;vec4 uMi;vec4 uGlow;vec4 uLP[8];vec4 uLC[8];vec4 uLD[8];};
 `;
 const LIT=UBO+`
-uniform sampler2DShadow uSh0,uSh1;uniform sampler2D uNoise;
+#ifdef VSH
+/* köşe aşamasında donanım karşılaştırması bazı Intel sürücülerini çökertiyor: derinlik ham okunur, elle karşılaştırılır */
+uniform highp sampler2D uSr0,uSr1;
+float sc(highp sampler2D s,vec3 q){return step(q.z,textureLod(s,q.xy,0.).r);}
+#define SA uSr0
+#define SB uSr1
+#else
+uniform sampler2DShadow uSh0,uSh1;
+float sc(sampler2DShadow s,vec3 q){return textureLod(s,q,0.);}
+#define SA uSh0
+#define SB uSh1
+#endif
+uniform sampler2D uNoise;
 #define NIGHT uGlow.w
 vec3 lin(vec3 c){return pow(max(c,vec3(0.)),vec3(2.2));}
 float pcf0(vec3 q){float t=uShP.x;
-  if(uMi.z>1.5){float s=0.;for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++)s+=textureLod(uSh0,vec3(q.xy+vec2(i,j)*t*1.15,q.z),0.);return s/9.;}
-  return (textureLod(uSh0,vec3(q.xy+vec2(-.85,-.35)*t,q.z),0.)+textureLod(uSh0,vec3(q.xy+vec2(.35,-.85)*t,q.z),0.)+textureLod(uSh0,vec3(q.xy+vec2(.85,.35)*t,q.z),0.)+textureLod(uSh0,vec3(q.xy+vec2(-.35,.85)*t,q.z),0.))*.25;}
-float pcf1(vec3 q){float t=uShP.y;return (textureLod(uSh1,vec3(q.xy+vec2(-.7,-.3)*t,q.z),0.)+textureLod(uSh1,vec3(q.xy+vec2(.7,.3)*t,q.z),0.)+textureLod(uSh1,vec3(q.xy+vec2(-.3,.7)*t,q.z),0.)+textureLod(uSh1,vec3(q.xy+vec2(.3,-.7)*t,q.z),0.))*.25;}
+#ifndef VSH
+  if(uMi.z>1.5){float s=0.;for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++)s+=sc(SA,vec3(q.xy+vec2(i,j)*t*1.15,q.z));return s/9.;}
+#endif
+  return (sc(SA,vec3(q.xy+vec2(-.85,-.35)*t,q.z))+sc(SA,vec3(q.xy+vec2(.35,-.85)*t,q.z))+sc(SA,vec3(q.xy+vec2(.85,.35)*t,q.z))+sc(SA,vec3(q.xy+vec2(-.35,.85)*t,q.z)))*.25;}
+float pcf1(vec3 q){float t=uShP.y;return (sc(SB,vec3(q.xy+vec2(-.7,-.3)*t,q.z))+sc(SB,vec3(q.xy+vec2(.7,.3)*t,q.z))+sc(SB,vec3(q.xy+vec2(-.3,.7)*t,q.z))+sc(SB,vec3(q.xy+vec2(.3,-.7)*t,q.z)))*.25;}
 float cloudSh(vec2 p){float n=textureLod(uNoise,(p+uEye.w*vec2(1.9,1.1))*.0042,0.).r;return 1.-.34*smoothstep(.50,.68,n)*(1.-NIGHT);}
 /* gölge: yakın harita, kenarında uzak haritaya yumuşak geçiş */
 float shadowAt(vec3 P,vec3 N,float nl){
@@ -1480,10 +1496,11 @@ function lights(time,eye){L_=[];const nt=E3.night;
   L_=L_.filter(l=>l.w>0).sort((a,b)=>b.w-a.w).slice(0,Q.lights);return L_}
 /* ---------- gölge haritaları ---------- */
 const mkSh=()=>{const t=gl.createTexture(),f=gl.createFramebuffer();return {t,f,size:0,dir:[0,1,0],M:ident(),S:ident(),x:1e9,z:1e9,age:99,half:1}};
+const rawSmp=gl.createSampler();for(const [a,b] of [[gl.TEXTURE_MIN_FILTER,gl.NEAREST],[gl.TEXTURE_MAG_FILTER,gl.NEAREST],[gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE],[gl.TEXTURE_COMPARE_MODE,gl.NONE]])gl.samplerParameteri(rawSmp,a,b);
 const SH0=mkSh(),SH1=mkSh();
 function shAlloc(s,unit,size){if(s.size==size)return;s.size=size;s.age=99;gl.activeTexture(gl.TEXTURE0+unit);gl.deleteTexture(s.t);s.t=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,s.t);gl.texStorage2D(gl.TEXTURE_2D,1,gl.DEPTH_COMPONENT24,size,size);
   for(const [a,b] of [[gl.TEXTURE_MIN_FILTER,gl.LINEAR],[gl.TEXTURE_MAG_FILTER,gl.LINEAR],[gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE],[gl.TEXTURE_COMPARE_MODE,gl.COMPARE_REF_TO_TEXTURE],[gl.TEXTURE_COMPARE_FUNC,gl.LEQUAL]])gl.texParameteri(gl.TEXTURE_2D,a,b);
-  gl.bindFramebuffer(gl.FRAMEBUFFER,s.f);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.TEXTURE_2D,s.t,0);gl.drawBuffers([gl.NONE]);gl.readBuffer(gl.NONE);gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.activeTexture(gl.TEXTURE0)}
+  gl.activeTexture(gl.TEXTURE10+unit);gl.bindTexture(gl.TEXTURE_2D,s.t);gl.bindSampler(10+unit,rawSmp);gl.bindFramebuffer(gl.FRAMEBUFFER,s.f);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.TEXTURE_2D,s.t,0);gl.drawBuffers([gl.NONE]);gl.readBuffer(gl.NONE);gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.activeTexture(gl.TEXTURE0)}
 /* ışık matrisi: merkez, gölge pikseline yuvarlanır -> kamera yürürken kenarlar titremez */
 function shFit(s,dir,cx,cy,cz,half,depth){const z=dir,x=norm(cross([0,1,0],z)),y=cross(z,x),t=2*half/s.size,a=Math.round((cx*x[0]+cy*x[1]+cz*x[2])/t)*t,b=Math.round((cx*y[0]+cy*y[1]+cz*y[2])/t)*t,c=cx*z[0]+cy*z[1]+cz*z[2];
   const h=1/half,g=1/depth;s.M=new Float32Array([x[0]*h,y[0]*h,-z[0]*g,0,x[1]*h,y[1]*h,-z[1]*g,0,x[2]*h,y[2]*h,-z[2]*g,0,-a*h,-b*h,c*g,1]);s.S=mul(new Float32Array([.5,0,0,0,0,.5,0,0,0,0,.5,0,.5,.5,.5,1]),s.M);s.half=half;s.dir=dir}
