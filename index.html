@@ -370,18 +370,20 @@ const QSET=[
 const cv=document.getElementById("c");
 const SAVE="tmb-save-v3";let gfx0=null;try{const d=JSON.parse(localStorage.getItem(SAVE)||"null");if(d&&d.gfx!=null)gfx0=Math.max(0,Math.min(2,d.gfx|0))}catch(e){}
 {const q=new URLSearchParams(location.search).get("q"),i=["low","mid","high"].indexOf(q);if(i>=0)gfx0=i}
-const gl=cv.getContext("webgl2",{antialias:gfx0!==0,alpha:false,powerPreference:"high-performance"});
+/* güvenli mod: sürücü bir kez çöktüyse şüpheli bölümler (çimde gölge ve lamba ışığı, kısa çim, uzak ağaç kartları, kenar yumuşatma) kapalı açılır */
+let SAFE=false;try{SAFE=localStorage.getItem("tmb-safe")=="1"}catch(e){}if(SAFE)gfx0=0;
+const gl=cv.getContext("webgl2",{antialias:!SAFE&&gfx0!==0,alpha:false,powerPreference:"high-performance"});
 function glMsg(){const l=document.getElementById("load")||document.body.appendChild(document.createElement("div"));l.id="load";l.style.display="flex";l.innerHTML="<b>The graphics driver stopped. Press F5, or restart the browser if that doesn't help.<br>Ekran kartı sürücüsü durdu. F5'e bas; düzelmezse tarayıcıyı kapatıp aç.</b>"}
 if(!gl){let n=0;try{n=+(sessionStorage.getItem("tmb-lost")||0)}catch(e){}document.querySelector("#start .sheet").innerHTML="<h2>WebGL2 is not available</h2><p>This game needs an up-to-date browser (Chrome, Edge, Firefox).</p>";if(n)glMsg();throw new Error(n?"the graphics driver stopped. Press F5 or restart the browser / ekran kartı sürücüsü durdu, F5'e bas ya da tarayıcıyı kapatıp aç":"no webgl2")}
 /* ekran kartı sürücüsü çizimi durdurursa: oyunu kaydet, bir alt kaliteye in, yeniden başlat */
-cv.addEventListener("webglcontextlost",e=>{e.preventDefault();window.__pause=true;let n=9;try{if(typeof GQ!="undefined"&&GQ>0)GQ--;save()}catch(x){}try{n=+(sessionStorage.getItem("tmb-lost")||0);sessionStorage.setItem("tmb-lost",n+1)}catch(x){n=9}
+cv.addEventListener("webglcontextlost",e=>{e.preventDefault();window.__pause=true;let n=9;try{if(typeof GQ!="undefined"&&GQ>0)GQ--;save()}catch(x){}try{n=+(sessionStorage.getItem("tmb-lost")||0);sessionStorage.setItem("tmb-lost",n+1);localStorage.setItem("tmb-safe","1")}catch(x){n=9}
   if(n<1)setTimeout(()=>location.reload(),900);else glMsg()});
 const GPU=(()=>{const e=gl.getExtension("WEBGL_debug_renderer_info");return String(gl.getParameter(e?e.UNMASKED_RENDERER_WEBGL:gl.RENDERER)||"")})();
 /* Intel, telefon ve yazılım çizicilerde Orta ile başla */
 if(gfx0==null)gfx0=/intel|mali|adreno|powervr|apple gpu|swiftshader|llvmpipe|videocore|microsoft basic/i.test(GPU)||/android|iphone|ipad|mobile/i.test(navigator.userAgent)||!GPU?1:2;
 let GQ=gfx0,Q=QSET[GQ],rscale=1;
 const extAniso=gl.getExtension("EXT_texture_filter_anisotropic");gl.getExtension("EXT_color_buffer_half_float");
-function prog(vs,fs){const p=gl.createProgram();for(const [t,s] of [[gl.VERTEX_SHADER,vs],[gl.FRAGMENT_SHADER,fs]]){const sh=gl.createShader(t);gl.shaderSource(sh,t==gl.VERTEX_SHADER?s.replace("#version 300 es","#version 300 es\n#define VSH"):s);gl.compileShader(sh);if(!gl.getShaderParameter(sh,gl.COMPILE_STATUS))console.error("SHADER",gl.getShaderInfoLog(sh),s.split("\n").slice(0,3).join("|"));gl.attachShader(p,sh)}
+function prog(vs,fs){const p=gl.createProgram();for(const [t,s] of [[gl.VERTEX_SHADER,vs],[gl.FRAGMENT_SHADER,fs]]){const sh=gl.createShader(t);gl.shaderSource(sh,s.replace("#version 300 es","#version 300 es"+(t==gl.VERTEX_SHADER?"\n#define VSH":"")+(SAFE?"\n#define SAFE":"")));gl.compileShader(sh);if(!gl.getShaderParameter(sh,gl.COMPILE_STATUS))console.error("SHADER",gl.getShaderInfoLog(sh),s.split("\n").slice(0,3).join("|"));gl.attachShader(p,sh)}
   gl.linkProgram(p);if(!gl.getProgramParameter(p,gl.LINK_STATUS))console.error("LINK",gl.getProgramInfoLog(p));
   const u={};const n=gl.getProgramParameter(p,gl.ACTIVE_UNIFORMS);for(let i=0;i<n;i++){const inf=gl.getActiveUniform(p,i),nm=inf.name.replace("[0]","");u[nm]=gl.getUniformLocation(p,inf.name)}
   const bi=gl.getUniformBlockIndex(p,"Fr");if(bi!=gl.INVALID_INDEX)gl.uniformBlockBinding(p,bi,0);
@@ -419,7 +421,11 @@ float shadowAt(vec3 P,vec3 N,float nl){
   return mix(1.,s,uKeyC.w);}
 float shadowFar(vec3 P){vec3 r=(uS1M*vec4(P,1.)).xyz;return mix(1.,pcf1(r),uKeyC.w);}
 /* çim için ucuz sürüm: tek örnek (donanım 2x2 yumuşatır) */
-float shadow1(vec3 P){vec3 q=(uS0M*vec4(P,1.)).xyz;vec2 e=abs(q.xy-.5);float m=max(e.x,e.y);if(m<.47)return mix(1.,sc(uSh0,q),uKeyC.w);
+float shadow1(vec3 P){
+#ifdef SAFE
+  return 1.;
+#endif
+  vec3 q=(uS0M*vec4(P,1.)).xyz;vec2 e=abs(q.xy-.5);float m=max(e.x,e.y);if(m<.47)return mix(1.,sc(uSh0,q),uKeyC.w);
   q=(uS1M*vec4(P,1.)).xyz;e=abs(q.xy-.5);if(max(e.x,e.y)>.495||q.z>=1.)return 1.;return mix(1.,sc(uSh1,q),uKeyC.w);}
 #endif
 vec3 hemi(vec3 n){float u=n.y*.5+.5;return mix(uGnd.rgb,mix(uHor.rgb,uZen.rgb,.35+.4*u)*1.15,u);}
@@ -427,7 +433,11 @@ vec3 skyDir(vec3 r){float y=r.y;vec3 s=mix(uHor.rgb*1.25,uZen.rgb,smoothstep(0.,
 vec3 fogc(vec3 c,vec3 P){vec3 d=P-uEye.xyz;float l=length(d);float f=1.-exp(-pow(l*uFog.w,1.45));float s=pow(max(dot(d/max(l,.001),uKey.xyz),0.),5.);return mix(c,uFog.rgb+uGlow.rgb*s*.6,f);}
 /* ton eşleme: Khronos PBR Neutral, renkleri korur, parlakları yumuşak sıkıştırır */
 vec3 tone(vec3 c){c*=uMi.x;float x=min(c.r,min(c.g,c.b)),o=x<.08?x-6.25*x*x:.04;c-=o*.7;float p=max(c.r,max(c.g,c.b));const float s=.74;if(p>s){const float d=1.-s;float np=1.-d*d/(p+d-s);c*=np/p;float g=1.-1./(.18*(p-np)+1.);c=mix(c,vec3(np),g);}return pow(max(c,vec3(0.)),vec3(1./2.2));}
-vec3 pts(vec3 P,vec3 N,vec3 V,vec3 dif,vec3 F0,float a,float wrap){vec3 o=vec3(0.);int n=int(uMi.y);
+vec3 pts(vec3 P,vec3 N,vec3 V,vec3 dif,vec3 F0,float a,float wrap){vec3 o=vec3(0.);
+#if defined(SAFE)&&defined(VSH)
+  return o;
+#endif
+  int n=int(uMi.y);
   for(int i=0;i<8;i++){if(i>=n)break;vec3 d=uLP[i].xyz-P;float r2=dot(d,d),R=uLP[i].w;if(r2>R*R)continue;float r=sqrt(r2);vec3 l=d/max(r,.001);float q=r2/(R*R),at=(1.-q)*(1.-q)/(1.+r2*.55);
     if(uLD[i].w>-1.5)at*=smoothstep(uLD[i].w,uLD[i].w+.16,dot(-l,uLD[i].xyz));
     float nl=max((dot(N,l)+wrap)/(1.+wrap),0.);vec3 h=normalize(l+V);float nh=max(dot(N,h),0.),dd=nh*nh*(a*a-1.)+1.;
@@ -1074,7 +1084,7 @@ $("shop").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)
   if(b.dataset.bag!=null){const i=+b.dataset.bag,bg=BAGS[i];if(i==st.bag+1&&st.money>=PR(bg.price)){st.money-=PR(bg.price);st.bag=i;sndBuy();toast(tx("t_bag"),bg.n[li]+": "+num(bg.cap)+" "+tx("tufts"),"good");st.wasFull=false}else sndNo();renderShop();hud();save()}});
 for(const k of SETS){$(k).addEventListener("input",()=>{$(k+"o").textContent=$(k).value;if(k=="vol"||k=="mus")applyVol();if(k=="sens")st.sens=$(k).value/100;if(k=="sfx"){initAudio();sndCut(1)}st.saveDirty=true})}
 for(const id of ["lang","lang0"])$(id).addEventListener("change",e=>{li=LANGS.indexOf(e.target.value);if(li<0)li=0;st.quote="";applyLang();save()});
-$("gfx").addEventListener("change",e=>{GQ=+e.target.value;rscale=1;aqBad=0;applyGfx();save()});$("gfxauto").addEventListener("change",e=>{st.gfxAuto=e.target.checked;save()});
+$("gfx").addEventListener("change",e=>{GQ=+e.target.value;rscale=1;try{localStorage.removeItem("tmb-safe");sessionStorage.removeItem("tmb-lost")}catch(x){}aqBad=0;applyGfx();save()});$("gfxauto").addEventListener("change",e=>{st.gfxAuto=e.target.checked;save()});
 $("creative").addEventListener("change",e=>{st.creative=e.target.checked;applyCreative();save()});
 $("skipbtn").onclick=()=>{if(st.night)st.tod=NIGHT_LEN-.05;else st.tod=DAY_LEN-.05;play()};
 let resetArm=0;$("reset").onclick=()=>{if(resetArm&&Date.now()-resetArm<4000){try{localStorage.removeItem(SAVE)}catch(e){}removeEventListener("pagehide",save);location.reload()}else{resetArm=Date.now();$("reset").textContent=tx("resetsure")}};
@@ -1749,11 +1759,11 @@ function draw(time){resize();const asp=cv.width/cv.height,fov=st.fov,holdW=st.ho
   list.sort((a,b)=>a[0]-b[0]);
   if(TEX.grass)for(const [d,ci,cj] of list){if(chunkCut[cj*NCH+ci]>=CH*CH)continue;GC.n++;gl.uniform2i(pGrass.u.uChunk,ci*CH,cj*CH);const L=d<Q.l1?1:d<Q.l2?2:3;gl.uniform1i(pGrass.u.uLod,L);gl.drawArraysInstanced(gl.TRIANGLES,0,GRASS_VERTS,L==1?CH*CH:L==2?CH*CH/4:36)}
   if(a2c)gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE);
-  if(Q.stub){gl.useProgram(pStub.p);gl.uniform1f(pStub.u.uR,Q.stub);gl.bindVertexArray(stubVao);for(const [d,ci,cj] of list){if(d>Q.stub+2.3)break;if(!chunkCut[cj*NCH+ci])continue;gl.uniform2i(pStub.u.uChunk,ci*CH,cj*CH);gl.drawArraysInstanced(gl.TRIANGLES,0,STUBV,CH*CH)}}
+  if(Q.stub&&!SAFE){gl.useProgram(pStub.p);gl.uniform1f(pStub.u.uR,Q.stub);gl.bindVertexArray(stubVao);for(const [d,ci,cj] of list){if(d>Q.stub+2.3)break;if(!chunkCut[cj*NCH+ci])continue;gl.uniform2i(pStub.u.uChunk,ci*CH,cj*CH);gl.drawArraysInstanced(gl.TRIANGLES,0,STUBV,CH*CH)}}
   /* zemin */
   if(ARRS){gl.useProgram(pGnd.p);gl.uniform1f(pGnd.u.uView,Q.view);gl.uniform1f(pGnd.u.uGarden,1);gl.bindVertexArray(gardVao);for(const g of GARD)if(see(g.x,1,g.z,g.r))gl.drawElements(gl.TRIANGLES,g.c,gl.UNSIGNED_INT,g.s);
     gl.uniform1f(pGnd.u.uGarden,0);gl.bindVertexArray(outVao);gl.drawElements(gl.TRIANGLES,OUTN.c,gl.UNSIGNED_INT,0)}
-  if(impReady){gl.useProgram(pImp.p);gl.uniform1f(pImp.u.uNear,Q.imp);gl.bindVertexArray(nearVao);gl.drawArraysInstanced(gl.TRIANGLES,0,6,TREES.length);gl.uniform1f(pImp.u.uNear,0);gl.bindVertexArray(farVao);gl.drawArraysInstanced(gl.TRIANGLES,0,6,Math.min(FARN,[450,900,1500][GQ]))}
+  if(impReady&&!SAFE){gl.useProgram(pImp.p);gl.uniform1f(pImp.u.uNear,Q.imp);gl.bindVertexArray(nearVao);gl.drawArraysInstanced(gl.TRIANGLES,0,6,TREES.length);gl.uniform1f(pImp.u.uNear,0);gl.bindVertexArray(farVao);gl.drawArraysInstanced(gl.TRIANGLES,0,6,Math.min(FARN,[450,900,1500][GQ]))}
   /* gökyüzü en son: yalnızca görünen yere */
   gl.useProgram(pSky.p);gl.uniform3fv(pSky.u.uR,R);gl.uniform3fv(pSky.u.uU,U);gl.uniform3fv(pSky.u.uF,f);gl.uniform2f(pSky.u.uTan,Math.tan(fov/2)*asp,Math.tan(fov/2));gl.uniform3fv(pSky.u.uSunD,E3.sun);gl.uniform3fv(pSky.u.uMoonD,E3.moon);gl.uniform3fv(pSky.u.uSunC,E3.sunC);gl.depthMask(false);gl.bindVertexArray(skyVao);gl.drawArrays(gl.TRIANGLES,0,3);gl.depthMask(true);
   if(parts.length){for(let i=0;i<parts.length;i++){const p=parts[i];pData.set([p.x,p.y,p.z,p.l],i*4)}
